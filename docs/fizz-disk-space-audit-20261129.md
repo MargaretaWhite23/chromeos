@@ -152,58 +152,58 @@ Measurements are from interactive ChatGPT Browser + Shell Bridge diagnostics on 
 ### Destination host and storage
 
 - Alpine Linux **3.22.2** received files across the **direct Ethernet** connection, rather than via an internet/cloud transfer.
-- The user-designated target storage was **\`/dev/sdf\`**, **not** a raw disk to overwrite. It was in use by the Alpine host's existing LVM storage; the relevant mounted filesystem was **\`/dev/mapper/vg0-lv_root\`**. The file transfer went through the mounted filesystem at **\`/srv/pool/incoming/chromeos/Downloads/\`**, not to the raw \`/dev/sdf\` block device.
+- The user-designated target storage was **`/dev/sdf`**, **not** a raw disk to overwrite. It was in use by the Alpine host's existing LVM storage; the relevant mounted filesystem was **`/dev/mapper/vg0-lv_root`**. The file transfer went through the mounted filesystem at **`/srv/pool/incoming/chromeos/Downloads/`**, not to the raw `/dev/sdf` block device.
 - Baseline reported for that filesystem: **911.4 GiB capacity**, **150.6 GiB used**, **714.4 GiB available** (filesystem capacity and available space need not sum with used space because of reserved space/metadata).
-- After transfer, reported available space was **712.9 GiB**. The ~1.5 GiB decrease is consistent with the archived payload. **No dedicated /dev/sdf partition-table, PV, or block-device byte-capacity capture is reproduced here**; 911.4 GiB is the observed mounted root filesystem size, not a claimed exact hardware size of \`/dev/sdf\`.
-- The operation did **not** create a RAID array or format/overwrite \`/dev/sdf\`.
+- After transfer, reported available space was **712.9 GiB**. The ~1.5 GiB decrease is consistent with the archived payload. **No dedicated /dev/sdf partition-table, PV, or block-device byte-capacity capture is reproduced here**; 911.4 GiB is the observed mounted root filesystem size, not a claimed exact hardware size of `/dev/sdf`.
+- The operation did **not** create a RAID array or format/overwrite `/dev/sdf`.
 
 ### Completed transfers (reported and checksum-verified)
 
-All seven archives were moved to \`/srv/pool/incoming/chromeos/Downloads/\`. The transfer report states **7/7 SHA-256 checksum matches**, followed by removal of their ChromeOS source copies. Individual hashes were recorded in the **Alpine-side** manifest, rather than reproduced in the discussion.
+All seven archives were moved to `/srv/pool/incoming/chromeos/Downloads/`. The transfer report states **7/7 SHA-256 checksum matches**, followed by removal of their ChromeOS source copies. Individual hashes were recorded in the **Alpine-side** manifest, rather than reproduced in the discussion.
 
 | Archive in ChromeOS Downloads | Reported size | Result |
 |---|---:|---|
-| \`trading.zip\` | 586.4 MiB | Moved; SHA-256 matched |
-| \`95ef87cb…13ae7040ec444147bb36515d4ce0f7e2.zip\` | 398.3 MiB | Moved; SHA-256 matched; middle of basename abbreviated in discussion |
-| \`lumenpnp-4.2.0.zip\` | 274.4 MiB | Moved; SHA-256 matched |
-| \`Archive.zip\` | 80.9 MiB | Moved; SHA-256 matched |
-| \`CARRENT.zip\` | 77.7 MiB | Moved; SHA-256 matched |
-| \`ScanToApplication1.zip\` | 76.5 MiB | Moved; SHA-256 matched |
-| \`manual-pick-and-place-machine-model_files.zip\` | 64.7 MiB | Moved; SHA-256 matched |
+| `trading.zip` | 586.4 MiB | Moved; SHA-256 matched |
+| `95ef87cb…13ae7040ec444147bb36515d4ce0f7e2.zip` | 398.3 MiB | Moved; SHA-256 matched; middle of basename abbreviated in discussion |
+| `lumenpnp-4.2.0.zip` | 274.4 MiB | Moved; SHA-256 matched |
+| `Archive.zip` | 80.9 MiB | Moved; SHA-256 matched |
+| `CARRENT.zip` | 77.7 MiB | Moved; SHA-256 matched |
+| `ScanToApplication1.zip` | 76.5 MiB | Moved; SHA-256 matched |
+| `manual-pick-and-place-machine-model_files.zip` | 64.7 MiB | Moved; SHA-256 matched |
 
 **Total reported transferred:** approximately **1.52 GiB**. The reported peak throughput was **111.8 MB/s (~895 Mbps)** on the direct Ethernet link. This rate was a peak observation, not necessarily the transfer-wide mean.
 
 Alpine-side evidence paths recorded in the completion report:
 
-- \`/srv/pool/incoming/chromeos/manifests/transfers-20261129.tsv\` — transfer inventory and per-file checksums.
-- \`/srv/pool/incoming/chromeos/manifests/deletions-20261129.log\` — deletion inventory.
+- `/srv/pool/incoming/chromeos/manifests/transfers-20261129.tsv` — transfer inventory and per-file checksums.
+- `/srv/pool/incoming/chromeos/manifests/deletions-20261129.log` — deletion inventory.
 
 Those log contents and the complete SHA-256 digests have **not** been independently re-read in this documentation update; the above status reflects the earlier execution report.
 
 ### Other ChromeOS Downloads cleanup recorded the same day
 
-The subsequent discussion reported deletion of **nine** selected *replaceable* downloads/test artifacts, separate from the seven verified archives: the Debian netinstall ISO; Alpine installation ISO; \`chatgpt_amd64.deb\`; the PDF Arranger Windows MSI; \`vlc-wayland-test.MBUHU0\`; the Linux Vulkan SDK installer/archive; the Windows Vulkan SDK installer; an incomplete LiveGUI ISO download; and a LibreOffice archive. Exact recorded basenames and evidence of the deletions belong in the Alpine-side \`manifests/deletions-20261129.log\`; descriptive names here intentionally avoid claiming missing exact basenames.
+The subsequent discussion reported deletion of **nine** selected *replaceable* downloads/test artifacts, separate from the seven verified archives: the Debian netinstall ISO; Alpine installation ISO; `chatgpt_amd64.deb`; the PDF Arranger Windows MSI; `vlc-wayland-test.MBUHU0`; the Linux Vulkan SDK installer/archive; the Windows Vulkan SDK installer; an incomplete LiveGUI ISO download; and a LibreOffice archive. Exact recorded basenames and evidence of the deletions belong in the Alpine-side `manifests/deletions-20261129.log`; descriptive names here intentionally avoid claiming missing exact basenames.
 
-**Explicit protections followed:** the **\`oppo\`** phone/media directory (previously measured ~7.8 GiB) was **not moved**; **MT5 trading data** and its historical data were **not deleted**. The completed offload here concerns large archive files in ChromeOS Downloads, **not** bulk removal of Crostini \`~/.wine\`, \`~/pyxl\`, or the virtual-disk image.
+**Explicit protections followed:** the **`oppo`** phone/media directory (previously measured ~7.8 GiB) was **not moved**; **MT5 trading data** and its historical data were **not deleted**. The completed offload here concerns large archive files in ChromeOS Downloads, **not** bulk removal of Crostini `~/.wine`, `~/pyxl`, or the virtual-disk image.
 
 ### Reported result and boundaries
 
 | ChromeOS stateful filesystem | Before (initial audit) | After reported offload and cleanup |
 |---|---:|---:|
-| Free space | 3.4 GiB (reported as \`df -h\` rounded) | 7.6 GiB |
+| Free space | 3.4 GiB (reported as `df -h` rounded) | 7.6 GiB |
 | Occupancy | 97% | 93% |
 | Change in free space | — | ~4.2 GiB regained |
 
-The **~4.2 GiB** host-space recovery includes both the transferred/source-removed archives and the nine separate deletions; it should **not** be attributed entirely to the 1.52 GiB offload. These are reported 2026-11-29 results, not new live measurements. The original Crostini VM shrink and direct block reclamation issues remain separate: **no \`vmc resize\` completion or guest virtual-disk shrink was established** by this addendum.
+The **~4.2 GiB** host-space recovery includes both the transferred/source-removed archives and the nine separate deletions; it should **not** be attributed entirely to the 1.52 GiB offload. These are reported 2026-11-29 results, not new live measurements. The original Crostini VM shrink and direct block reclamation issues remain separate: **no `vmc resize` completion or guest virtual-disk shrink was established** by this addendum.
 
 For a fresh verification on Alpine, inspect the mounted filesystem and on-disk manifests (read-only):
 
-\`\`\`sh
+```sh
 findmnt -T /srv/pool/incoming/chromeos/Downloads
 lsblk -f /dev/sdf
 df -h /srv/pool/incoming/chromeos/Downloads
 cat /srv/pool/incoming/chromeos/manifests/transfers-20261129.tsv
 cat /srv/pool/incoming/chromeos/manifests/deletions-20261129.log
-\`\`\`
+```
 
 **Evidence qualification:** the seven transfers, checksum success, resulting capacity, nine deletions, and protected exclusions are recorded from the 2026-11-29 completion discussion. This update does not independently access either machine and makes no claim that current filesystem contents match that historic report.
