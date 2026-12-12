@@ -1,47 +1,29 @@
 # Crostini disk-usage audit — 2026-12-12
 
-## Scope and outcome
+## Current state
 
-This report records a read-only inventory of the Debian Crostini filesystem after cache and clean-checkout cleanup, followed by an explicitly authorized MetaTrader Bases offload and installer/archive cleanup. It supplements the [2026-11-29 disk audit](fizz-disk-space-audit-20261129.md).
-
-The scan stayed on the Crostini root filesystem using `du -x` and `find -xdev`. ChromeOS shared files under `/mnt/chromeos`, including downloaded media, were excluded.
-
-Before the MetaTrader offload, at the end of cache/checkout cleanup and during the inventory, `df -hT /` reported:
+The audit now lists files and directories that remain after cleanup. Removed installers, deleted checkouts and offloaded local data have been removed from the inventory and follow-up candidates.
 
 | Filesystem | Type | Capacity | Used | Available | Usage |
 |---|---|---:|---:|---:|---:|
-| /dev/vdc | btrfs | 57G | 55G | 1.8G | 97% |
+| /dev/vdc | btrfs | 57G | 46G | **11G** | 81% |
 
-Latest reading after installer/archive cleanup: **57G capacity, 46G used, 11G available, 81% usage**. The installer and archive results are recorded below.
+This reading was rechecked after cleanup. The scope is the Debian Crostini root filesystem; ChromeOS shared files under `/mnt/chromeos` are excluded. The [2026-11-29 audit](fizz-disk-space-audit-20261129.md) provides earlier host and guest context.
 
-Immediately after the verified MetaTrader offload, Crostini reported **57G capacity, 49G used, 7.6G available, 87% usage**. The offload increased guest available space by **6,377,676,800 bytes (5.94 GiB)**. See the transfer evidence and restore path below.
+All `~` paths refer to `/home/willmoss26`. The affected directories `~/vulk`, `~/pyxl` and `~/.wine` were remeasured for this update. Other directory figures are retained from the same-day inventory. All seven files in the large-file table were checked again and still exist with the recorded sizes.
 
-No files were deleted during the inventory itself. The subsequent authorized offload removed the verified local Bases copy. The largest apparent directory found was **23G of Podman VFS container storage**. A subsequent Btrfs-aware investigation found **2.76 GiB of distinct referenced file-data extents**, with all 43 layers referenced. The directory total does not represent 23G of unique physical data; see the Podman addendum below.
+## Large directories still present
 
-## Measurement limits
-
-- Directory figures below are rounded `du -h` output: G and M use binary units. Individual-file sizes come from byte counts returned by `find`, converted to GiB or MiB.
-- Parent and child directory sizes overlap and must not be added together.
-- Btrfs shared extents and compression can make summed `du` readings differ from physical filesystem usage. The scan reported 73G for `/` and 61G for the user home even though `df` reported 55G used. These are different accounting views, not additional disk capacity.
-- Sizes identify investigation targets; they do not establish how much physical space deleting a directory would recover.
-- Guest free space does not demonstrate corresponding ChromeOS host recovery or a successful VM disk shrink. Neither host recovery nor disk shrinking was measured in this audit.
-
-## Largest directories before the offload
-
-All paths beginning with `~` are relative to `/home/willmoss26`. These are the original inventory readings. After the offload, `~/.wine` measures **1.3G** and its MetaTrader `Bases` directory is empty.
-
-| Directory | Observed size | Findings |
+| Directory | Observed size | Contents or interpretation |
 |---|---:|---|
-| `~/.local/share` | 24G | Dominated by container storage |
-| `~/.local/share/containers/storage/vfs` | **23G** | Apparent VFS layer usage; subsequent Btrfs accounting found extensive sharing, documented below |
-| `~/.wine` | **7.2G** | Wine prefix |
-| `~/.wine/drive_c/Program Files/Vantage International MT5` | 6.3G | Includes 6.0G under `Bases`; logs only 1.5M |
-| `~/vulk` | **3.9G** | SDK archive plus approximately 2.0G extracted SDK |
+| `~/.local/share/containers/storage/vfs` | **23G apparent** | Btrfs sharing; the complete Podman store references **2.76 GiB of distinct file-data extents**, detailed below |
 | `~/.hermes` | 3.5G | Tools 1.5G, agent directory 1.2G, installs 472M |
-| `~/.cache` | 3.1G | Codex runtimes 1.8G and Playwright browsers 1.4G |
-| `~/pyxl` | 2.9G | Includes 1.4G trading subtree, environments and archive |
+| `~/.cache` | 3.1G | Primarily Codex runtimes 1.8G and Playwright browsers 1.4G |
 | `~/.codex` | 2.5G | Includes 1.8G under `packages` |
+| `~/pyxl` | **2.3G** | Python environments and remaining trading data |
+| `~/vulk` | **2.0G** | Extracted Vulkan SDK |
 | `~/gpt1` | 1.6G | Projects and Python environments |
+| `~/.wine` | **1.3G** | Wine installation and remaining application files; MetaTrader Bases is empty |
 | `~/.rustup/toolchains` | 1.3G | Installed Rust toolchains |
 | `~/oppo` | 1023M | User data |
 | `~/subsidence2025` | 930M | User documents and archive |
@@ -52,85 +34,67 @@ All paths beginning with `~` are relative to `/home/willmoss26`. These are the o
 | `~/whatsapp` | 551M | User data |
 | `~/bridge` | 531M | Active repository, local commits and untracked project files |
 
-System directories reported `/usr` at 9.9G, `/opt` at 1.2G, and `/var` at 464M. Within `/usr`, `lib` was 6.1G and `share` was 2.4G.
+System directory readings from the same-day inventory are `/usr` at 9.9G, `/opt` at 1.2G and `/var` at 464M. Within `/usr`, `lib` was 6.1G and `share` was 2.4G.
 
-## Largest individual files at inventory time
+## Large individual files still present
 
-The root-filesystem scan selected regular files larger than 300 MiB. It found the following 11 files.
+The original root-filesystem scan selected regular files larger than 300 MiB. These seven files remain after cleanup; each size was rechecked for this update.
 
 | File | Bytes | Approximate size |
 |---|---:|---:|
-| `~/vulk/vulkansdk-linux-x86_64-1.4.313.0.tar` | 2,067,609,600 | **1.93 GiB** |
 | `/usr/share/ollama/.ollama/models/blobs/sha256-29d8c98fa6b098e200069bfb88b9508dc3e85586d20cba59f8dda9a808165104` | 986,048,576 | 940 MiB |
-| `~/pyxl/trading.zip` | 614,917,137 | 586 MiB |
 | `~/vulk/1.4.313.0/x86_64/lib/libVkLayer_khronos_validation.so` | 526,561,528 | 502 MiB |
 | `~/subsidence2025/subsidence.tar.gz` | 457,933,765 | 437 MiB |
 | `~/pyxl/kraken/trading/kraken bitstamp/kraken/merged.csv` | 413,648,254 | 394 MiB |
-| `~/.local/share/runner-cleanup-20261204-HmJEhsDD/runner-canary-preparation/Fedora-Cloud-Base-Generic-44-1.7.x86_64.qcow2.part` | 410,013,696 | 391 MiB |
-| `~/chatgpt_amd64.deb` | 399,596,414 | 381 MiB |
 | `~/.local/bin/agy` | 338,625,512 | 323 MiB |
 | `/usr/lib/chatgpt/resources/app.asar` | 318,576,267 | 304 MiB |
 | `/usr/lib/chatgpt/ChatGPT` | 315,575,520 | 301 MiB |
 
-## Cleanup completed before this inventory
+## Measurement limits
 
-The initial Crostini reading was 57G used with only 322M available. Cache cleanup increased availability to approximately 1.9G, a net gain of about 1.6 GiB at that point.
+- Directory figures are rounded `du -h` output: G and M use binary units. Individual-file sizes are file lengths converted from bytes to GiB or MiB.
+- Parent and child directory sizes overlap and must not be added together.
+- Btrfs shared extents and compression mean summed directory figures differ from physical filesystem usage. The Podman investigation below measures this sharing directly.
+- Directory sizes and file lengths are not guaranteed deletion yields. Guest `df` is the measure used for observed free-space changes.
+- Guest free-space recovery does not establish corresponding ChromeOS host recovery or a successful VM disk shrink. Neither was measured here.
 
-Completed actions:
+## Completed cleanup summary
 
-- Ran `sudo apt-get clean`.
-- Removed npm content cache, pip cache, node-gyp cache, Winetricks cache and Firefox cache.
-- Removed Claude installer staging and the older Codex temporary installer directory `codex-runtime-install-aS64OG`.
-- Preserved installed runtimes, projects and downloaded media.
+Completed actions are historical results, not outstanding cleanup targets:
 
-A subsequent authorized checkout cleanup removed seven clean GitHub checkouts, approximately 31 MiB by their directory readings:
+| Action | Result |
+|---|---|
+| Package, browser and installer-cache cleanup | Approximately 1.6 GiB of guest free space recovered at that stage |
+| Seven clean GitHub checkouts removed | Approximately 31 MiB by directory readings; checkouts with identified local changes or branch commits retained |
+| MetaTrader history offloaded and verified | Guest available space increased by **6,377,676,800 bytes (5.94 GiB)** |
+| Three installer files and a verified duplicate trading archive removed | Guest available space increased by **3,491,950,592 bytes (3.25 GiB)** |
 
-- `~/claude0/SmsScheduler (3)`
-- `~/claude0/SmsScheduler (4)`
-- `~/gpt1/polyglot/br4/br1`
-- `~/android-bssid-ssh`
-- `~/fwknop_win`
-- `~/alpine-pr29-final-acceptance`
-- `~/alpine-pr26-reconciliation`
+Crostini initially had only 322M available. The latest reading is **11G available**. Stage measurements were taken at different times and are not an exact additive accounting of all concurrent filesystem activity.
 
-Checkouts identified with local changes or local branch commits were retained, including `~/bridge`. Final free space was approximately 1.8G; intervening writes and filesystem accounting mean this is not a precise subtraction of the preceding estimates.
+## Remote archives retained
 
-## Verified MetaTrader Bases offload
+### MetaTrader history
 
-**Completed:** 2026-12-12 at 16:41 UTC. SSH ran as Crostini user `willmoss26`, using that user's existing public-key identity to log in to remote account `root@192.168.2.3`. No SSH key or authentication configuration was changed.
+**Offload completed:** 2026-12-12 at 16:41 UTC.
 
 | Item | Verified result |
 |---|---|
-| Local source | `~/.wine/drive_c/Program Files/Vantage International MT5/Bases` |
-| Remote copy | `root@192.168.2.3:/srv/pool/incoming/crostini/metatrader-vantage-bases-20261212/Bases/` |
+| Remote archive | `root@192.168.2.3:/srv/pool/incoming/crostini/metatrader-vantage-bases-20261212/Bases/` |
 | Regular files | **1,305** |
-| Directories | **151**, including the Bases root |
+| Directories | **151**, including the archive root |
 | Symlinks | 0 |
-| Total regular-file lengths | **6,368,245,368 bytes (5.93 GiB)** |
-| Transfer | `rsync -aH --protect-args --partial`; completed successfully |
-| Verification | `rsync -aHnc --delete --itemize-changes` dry run exited 0 with **no itemized differences** |
-| Remote count | Independently checked: **1,305 regular files** |
-| Local state | Verified source tree removed; empty `Bases` directory recreated |
-| Guest filesystem after cleanup | **57G capacity / 49G used / 7.6G available / 87% usage** |
+| Total file lengths | **6,368,245,368 bytes (5.93 GiB)** |
+| Verification | `rsync -aHnc --delete --itemize-changes` dry run exited 0 with no differences |
+| Current local state | `~/.wine/drive_c/Program Files/Vantage International MT5/Bases` exists and is empty |
 
-MetaTrader/Wine process checks found no running terminal or Wine server before transfer and again before local removal. The rsync verification used checksums to compare file contents, with archive metadata and hard-link handling enabled. The `-n` flag made this verification a dry run: `--delete` checked for destination extras without removing remote data. No differences were reported.
+SSH ran as Crostini user `willmoss26` using the existing key to log in to remote account `root`. MetaTrader/Wine was stopped before transfer and before removing the verified local copy. The checksum verification was a dry run; no remote files were deleted.
 
-Immediately before and after local removal, `df -B1 /` recorded:
-
-| Measurement | Before | After | Change |
-|---|---:|---:|---:|
-| Used bytes | 58,874,388,480 | 52,483,932,160 | -6,390,456,320 |
-| Available bytes | 1,782,669,312 | 8,160,346,112 | **+6,377,676,800** |
-| Usage | 98% | 87% | -11 percentage points |
-
-The free-space change is a guest measurement. The small difference between file lengths, used-space reduction and available-space increase reflects filesystem accounting and concurrent activity; no ChromeOS host-space recovery is claimed.
-
-A JSON receipt containing source, destination, counts, byte total, completion time, verification result and before/after `df` output is saved in both locations:
+Receipts remain at:
 
 - Local: `~/.wine/drive_c/Program Files/Vantage International MT5/Bases-offload-20261212.json`
 - Remote: `root@192.168.2.3:/srv/pool/incoming/crostini/metatrader-vantage-bases-20261212/Bases-offload-20261212.json`
 
-The remote copy is an offload, not a live-mounted replacement. MetaTrader can create fresh history in the empty local directory; archived history will require restoration for offline use or backtesting. No symlink or automatic remote mount was configured.
+The remote archive is not live-mounted. MetaTrader can create fresh local history; archived history requires restoration for offline use or backtesting.
 
 To restore, stop MetaTrader/Wine, ensure sufficient local free space, and run as the Crostini user:
 
@@ -140,44 +104,19 @@ rsync -aH --protect-args -e 'ssh -o BatchMode=yes' \
   "$HOME/.wine/drive_c/Program Files/Vantage International MT5/Bases/"
 ```
 
-Keep the remote archive until restoration has been verified. Container storage, other datasets, and downloaded media were not changed by this offload.
+Keep the remote archive until restoration has been verified.
 
-## Installer deletion and trading archive verification
+### Trading archive
 
-**Completed:** 2026-12-12 at 16:46 UTC, after explicit authorization.
+An existing archive was verified on the server before its local duplicate was removed. No new transfer was needed.
 
-The following three local files were deleted. The extracted Vulkan SDK and installed ChatGPT application were retained.
+| Item | Verified result |
+|---|---|
+| Remote archive | `root@192.168.2.3:/srv/pool/incoming/chromeos/Downloads/trading.zip` |
+| File length | **614,917,137 bytes** |
+| SHA-256 | `457a0ee823fb18f8ed95ad2ca1cd3a618344582edd303cdde58c2b4e9a805371` |
 
-| Deleted installer/archive | File bytes |
-|---|---:|
-| `~/vulk/vulkansdk-linux-x86_64-1.4.313.0.tar` | 2,067,609,600 |
-| `~/chatgpt_amd64.deb` | 399,596,414 |
-| `~/.local/share/runner-cleanup-20261204-HmJEhsDD/runner-canary-preparation/Fedora-Cloud-Base-Generic-44-1.7.x86_64.qcow2.part` | 410,013,696 |
-| **Total installer file lengths** | **2,877,219,710 (2.68 GiB)** |
-
-The local `~/pyxl/trading.zip` was already offloaded at:
-
-```text
-root@192.168.2.3:/srv/pool/incoming/chromeos/Downloads/trading.zip
-```
-
-Both copies had a file length of **614,917,137 bytes** and the same SHA-256:
-
-```text
-457a0ee823fb18f8ed95ad2ca1cd3a618344582edd303cdde58c2b4e9a805371
-```
-
-The remote hash and local hash were checked again immediately before removing the local duplicate. No new archive transfer was needed. The remote archive was preserved.
-
-The four removed files total **3,492,136,847 bytes (3.25 GiB)** in file lengths. Guest filesystem measurements for this cleanup stage were:
-
-| Measurement | Before installer/archive cleanup | After |
-|---|---:|---:|
-| Used bytes | 52,482,248,704 | 48,983,646,208 |
-| Available bytes | 8,162,095,104 | 11,654,045,696 |
-| Usage | 87% | 81% |
-
-Available guest space increased by **3,491,950,592 bytes (3.25 GiB)** during this stage. These measurements do not establish ChromeOS host free-space recovery.
+The local and remote SHA-256 values matched and were checked again immediately before local removal.
 
 ## Podman VFS investigation: apparent size versus shared extents
 
@@ -240,16 +179,12 @@ If migration is later requested, first make and verify a backup of the PostgreSQ
 
 `podman info`, container listing and inspection succeeded during this investigation. `podman system df -v` still did not finish within a 60-second bound, so no runtime-reported reclaimable-space estimate is claimed.
 
-## Follow-up candidates
+## Remaining follow-up candidates
 
-1. **Podman storage, apparent 23G:** investigation completed above. All 43 layers are referenced; Btrfs accounting reports 2.76 GiB of distinct file-data extents. Overlay was tested successfully in isolation, but physical migration savings are unmeasured. No production pruning or migration was performed.
-2. **Vulkan TAR, 1.93 GiB:** deleted in the authorized follow-up; extracted SDK retained.
-3. **ChatGPT Debian installer, 381 MiB:** deleted in the authorized follow-up; installed application retained.
-4. **Partial Fedora image, 391 MiB:** deleted in the authorized follow-up.
-5. **Playwright, 1.4G:** inspect project requirements before removing browser revisions.
-6. **MetaTrader Bases, 6.0G at inventory time:** offload completed and verified as documented above. The remote archive preserves the history; the local directory is empty.
-
-The Vulkan TAR, Debian installer and partial Fedora image total approximately **2.68 GiB of file lengths**. They were subsequently deleted in the authorized follow-up above; see its measured guest free-space change. Other user datasets, financial records, phone/media backups and installed tools were not removed. The verified local duplicate of `trading.zip` was removed after confirming the existing remote archive. Trading history was subsequently offloaded with verification as documented above.
+1. **Playwright browsers, 1.4G:** inspect project requirements before removing browser revisions.
+2. **Installed SDKs and toolchains:** the extracted Vulkan SDK, Rust toolchains and application runtimes remain. Review actual use before uninstalling them.
+3. **User datasets and archives:** large remaining files are listed above. Preserve required trading data, documents and backups.
+4. **Podman:** retain the store for now. All layers are referenced, Btrfs already shares most repeated data, and physical migration savings remain unmeasured.
 
 ## Reproducing the inventory
 
@@ -263,8 +198,8 @@ du -xhd2 "$HOME" 2>/dev/null | sort -h | tail -40
 sudo find / -xdev -type f -size +300M -printf '%s\t%p\n' 2>/dev/null |
   sort -nr | head -35
 
-du -xhd1 "$HOME/.local/share/containers/storage" 2>/dev/null
+sudo du -xhd1 "$HOME/.local/share/containers/storage" 2>/dev/null
 du -xhd1 "$HOME/.wine/drive_c/Program Files/Vantage International MT5" 2>/dev/null
 ```
 
-The scans can take time in directory trees with many small files. A container-runtime usage query may require separate troubleshooting; a stalled query must not be interpreted as evidence that all stored layers are disposable.
+Scans can take time in trees with many small files. A stalled container-runtime usage query is not evidence that stored layers are disposable.
