@@ -179,12 +179,52 @@ If migration is later requested, first make and verify a backup of the PostgreSQ
 
 `podman info`, container listing and inspection succeeded during this investigation. `podman system df -v` still did not finish within a 60-second bound, so no runtime-reported reclaimable-space estimate is claimed.
 
+## Ollama model usage investigation
+
+**Checked:** 2026-12-12. No model was deleted, no generation request was sent, and no service configuration was changed.
+
+| Item | Finding |
+|---|---|
+| Installed model | `qwen2.5-coder:1.5b` |
+| Model details | 1.5B parameters, GGUF, Q4_K_M quantization |
+| Model directory | `/usr/share/ollama/.ollama/models`, **941M** by `du -sh` |
+| Blob files | Six blobs totaling **986,062,946 bytes**; all referenced by the one model manifest |
+| Model metadata modified | 2026-11-17 at 11:15:55 UTC; this is not a last-used timestamp |
+| Ollama version | 0.40.16 |
+| Service | Enabled at boot; running since 2026-12-04 at 09:34 UTC |
+| Listener | `127.0.0.1:11434` |
+| Service memory at inspection | Approximately 22.5M |
+| Loaded models | None: `GET /api/ps` returned `{"models":[]}` |
+| Current client connections | None observed in the socket check |
+| Inference runner | `/usr/local/lib/ollama/llama-server` is missing |
+
+The [model-list API](https://docs.ollama.com/api/tags) identified the one installed model. The [running-model API](https://docs.ollama.com/api/ps) returned an empty list. A running Ollama daemon therefore does not indicate that a model is loaded or serving inference.
+
+### Retained activity evidence
+
+The retained service journal inspected for this investigation covered entries from 2026-11-17 through 2026-12-12. It contained **three generation requests**, all `POST /api/generate` returning **HTTP 500**:
+
+- 2026-11-17 at 11:15:56 UTC.
+- 2026-11-17 at 11:15:57 UTC.
+- 2026-11-17 at 11:16:16 UTC.
+
+Each failure coincided with a missing `llama-server` binary message. The latest service startup on 2026-12-04 also logged that missing runner. No successful inference requests were found in the retained logs. Later activity includes background model-recommendation scheduling; the metadata queries made during this investigation are not evidence of prior model use.
+
+No active Ollama references were found in the checked LiteLLM Compose file, Hermes configuration or Codex configuration. A targeted search of the checked project directories and shell history likewise found no model-use commands or active integration. This is a scoped dependency check, not proof that no unexamined application could use the API.
+
+### Assessment
+
+The model appears to be an unused or unsuccessful local inference experiment: it is not loaded, retained generation attempts failed, and no active dependency was found in the checked configurations. All six blobs are referenced, so there is no separate orphan-blob cleanup opportunity.
+
+Removing the model could release approximately **941M of model-directory usage**, subject to filesystem accounting, if local Ollama inference is no longer wanted. If inference is wanted, the missing runner needs investigation instead. Neither model removal nor service disabling was performed as part of this investigation.
+
 ## Remaining follow-up candidates
 
 1. **Playwright browsers, 1.4G:** inspect project requirements before removing browser revisions.
 2. **Installed SDKs and toolchains:** the extracted Vulkan SDK, Rust toolchains and application runtimes remain. Review actual use before uninstalling them.
 3. **User datasets and archives:** large remaining files are listed above. Preserve required trading data, documents and backups.
 4. **Podman:** retain the store for now. All layers are referenced, Btrfs already shares most repeated data, and physical migration savings remain unmeasured.
+5. **Ollama model, 941M:** no current or successful retained inference use found; all blobs belong to the one model. Decide whether to retain and repair local inference or remove the model.
 
 ## Reproducing the inventory
 
