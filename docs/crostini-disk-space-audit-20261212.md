@@ -16,7 +16,7 @@ Latest reading after installer/archive cleanup: **57G capacity, 46G used, 11G av
 
 Immediately after the verified MetaTrader offload, Crostini reported **57G capacity, 49G used, 7.6G available, 87% usage**. The offload increased guest available space by **6,377,676,800 bytes (5.94 GiB)**. See the transfer evidence and restore path below.
 
-No files were deleted during the inventory itself. The subsequent authorized offload removed the verified local Bases copy. The largest directory found was **23G of Podman VFS container storage**; its reclaimable portion remains unverified.
+No files were deleted during the inventory itself. The subsequent authorized offload removed the verified local Bases copy. The largest apparent directory found was **23G of Podman VFS container storage**. A subsequent Btrfs-aware investigation found **2.76 GiB of distinct referenced file-data extents**, with all 43 layers referenced. The directory total does not represent 23G of unique physical data; see the Podman addendum below.
 
 ## Measurement limits
 
@@ -33,7 +33,7 @@ All paths beginning with `~` are relative to `/home/willmoss26`. These are the o
 | Directory | Observed size | Findings |
 |---|---:|---|
 | `~/.local/share` | 24G | Dominated by container storage |
-| `~/.local/share/containers/storage/vfs` | **23G** | Podman VFS layers; active versus unused data unresolved |
+| `~/.local/share/containers/storage/vfs` | **23G** | Apparent VFS layer usage; subsequent Btrfs accounting found extensive sharing, documented below |
 | `~/.wine` | **7.2G** | Wine prefix |
 | `~/.wine/drive_c/Program Files/Vantage International MT5` | 6.3G | Includes 6.0G under `Bases`; logs only 1.5M |
 | `~/vulk` | **3.9G** | SDK archive plus approximately 2.0G extracted SDK |
@@ -179,9 +179,70 @@ The four removed files total **3,492,136,847 bytes (3.25 GiB)** in file lengths.
 
 Available guest space increased by **3,491,950,592 bytes (3.25 GiB)** during this stage. These measurements do not establish ChromeOS host free-space recovery.
 
+## Podman VFS investigation: apparent size versus shared extents
+
+**Completed:** 2026-12-12. No existing containers, images, layers or database data were deleted or migrated.
+
+### Referenced storage
+
+Podman 4.3.1 is running rootless with the VFS driver. Inspection found exactly two images and two stopped containers:
+
+| Container | Image | State |
+|---|---|---|
+| `litellm-gateway_db_1` | `docker.io/library/postgres:16` | Exited (0), stopped for six days |
+| `litellm-gateway_litellm_1` | `docker.litellm.ai/berriai/litellm:latest` | Exited (0), stopped for six days |
+
+Storage metadata contained **43 registered layers** and **43 corresponding directories**. Walking parent references from both image roots and both container roots reached **all 43 layers**. There were **zero unreferenced registered layers** and **zero unregistered layer directories**.
+
+The PostgreSQL image has 13 layers and the LiteLLM image 28. Each container adds a writable layer. Both images are referenced by their containers, so an unused-image prune does not identify them as disposable. System pruning can remove stopped containers; it was not run. See [Podman 4.3 system-prune documentation](https://docs.podman.io/en/v4.3/markdown/podman-system-prune.1.html).
+
+The database is a named volume, `litellm-gateway_postgres_data`, mounted at `/var/lib/postgresql/data`. A privileged directory measurement found **69M** under the volume storage directory. This data and the container definitions were retained.
+
+### Btrfs-aware accounting
+
+The earlier VFS directory reading counts repeated references to data. A representative PostgreSQL executable had an extent explicitly marked `shared` by `filefrag`.
+
+A read-only measurement of the entire Podman storage root with Btrfs tools returned:
+
+```text
+     Total   Exclusive  Set shared  Filename
+23239692288    80289792  2880659456  /home/willmoss26/.local/share/containers/storage
+```
+
+- Total referenced file extents: **23,239,692,288 bytes**.
+- Exclusive file extents: **80,289,792 bytes (76.57 MiB)**.
+- Shared extents counted once within this directory set: **2,880,659,456 bytes**.
+- Exclusive plus set-shared: **2,960,949,248 bytes (2.76 GiB)** of distinct referenced file-data extents.
+
+The [Btrfs filesystem documentation](https://btrfs.readthedocs.io/en/stable/btrfs-filesystem.html) explains that set-shared accounting handles overlapping shared extents. This is why adding up layer directory sizes substantially overstates distinct data.
+
+The **2.76 GiB is an extent-accounting measurement**, not a guaranteed deletion yield or an exact physical filesystem allocation. Metadata, compression and any sharing outside the measured set can affect physical usage and reclamation. In particular, migration must not be presented as a way to reclaim 20–24 GB of physical space from this store.
+
+The Btrfs 6.2 tool was obtained from Debian's configured official package repository and extracted into a temporary directory for this measurement. No package was installed; the temporary tool directory was removed afterward.
+
+### Overlay feasibility test
+
+An isolated temporary Podman graph root and run root were created with `overlay` plus `/usr/bin/fuse-overlayfs` 1.10. The existing VFS store and user storage configuration were not changed.
+
+- Podman reported an overlay store on Btrfs with `Supports d_type: true`.
+- The official `docker.io/library/busybox:1.37` image was pulled into the isolated store.
+- A container ran `/bin/true` successfully with `--network none` and `--rm`.
+- The test image and temporary store were removed.
+- The original two containers remained stopped, and guest free space remained approximately **11G (81% used)**.
+
+Overlay is therefore viable in this environment. However, the existing Btrfs sharing already avoids most of the apparent VFS duplication. Any physical savings from migration are **unmeasured** and are not expected to resemble the apparent 23–24 GB total.
+
+### Recommended disposition
+
+Keep the current store for now: there are no orphaned layers to remove, and the apparent size is misleading. A migration could improve layer management and reduce directory/inode overhead, but should be treated as a service migration rather than simple cache pruning.
+
+If migration is later requested, first make and verify a backup of the PostgreSQL volume, container configuration and exact image identities. Build and validate the replacement overlay deployment separately, check database and gateway behavior, and measure guest `df` before retiring the old store. Do not manually remove individual VFS layer directories or reset the current store without preserving the service data.
+
+`podman info`, container listing and inspection succeeded during this investigation. `podman system df -v` still did not finish within a 60-second bound, so no runtime-reported reclaimable-space estimate is claimed.
+
 ## Follow-up candidates
 
-1. **Podman storage, 23G:** inspect images, containers and storage references through Podman before cleanup. `podman system df` did not return during the audit and was stopped. No container/image/volume pruning was performed, and no reclaimable-space figure is available. Do not manually remove the VFS layer directory.
+1. **Podman storage, apparent 23G:** investigation completed above. All 43 layers are referenced; Btrfs accounting reports 2.76 GiB of distinct file-data extents. Overlay was tested successfully in isolation, but physical migration savings are unmeasured. No production pruning or migration was performed.
 2. **Vulkan TAR, 1.93 GiB:** deleted in the authorized follow-up; extracted SDK retained.
 3. **ChatGPT Debian installer, 381 MiB:** deleted in the authorized follow-up; installed application retained.
 4. **Partial Fedora image, 391 MiB:** deleted in the authorized follow-up.
