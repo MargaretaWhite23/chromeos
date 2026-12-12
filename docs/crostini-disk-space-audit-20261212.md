@@ -2,7 +2,7 @@
 
 ## Scope and outcome
 
-This report records a read-only inventory of the Debian Crostini filesystem after cache and clean-checkout cleanup, followed by an explicitly authorized MetaTrader Bases offload. It supplements the [2026-11-29 disk audit](fizz-disk-space-audit-20261129.md).
+This report records a read-only inventory of the Debian Crostini filesystem after cache and clean-checkout cleanup, followed by an explicitly authorized MetaTrader Bases offload and installer/archive cleanup. It supplements the [2026-11-29 disk audit](fizz-disk-space-audit-20261129.md).
 
 The scan stayed on the Crostini root filesystem using `du -x` and `find -xdev`. ChromeOS shared files under `/mnt/chromeos`, including downloaded media, were excluded.
 
@@ -12,7 +12,9 @@ Before the MetaTrader offload, at the end of cache/checkout cleanup and during t
 |---|---|---:|---:|---:|---:|
 | /dev/vdc | btrfs | 57G | 55G | 1.8G | 97% |
 
-After the verified MetaTrader offload, Crostini reports **57G capacity, 49G used, 7.6G available, 87% usage**. The offload increased guest available space by **6,377,676,800 bytes (5.94 GiB)**. See the transfer evidence and restore path below.
+Latest reading after installer/archive cleanup: **57G capacity, 46G used, 11G available, 81% usage**. The installer and archive results are recorded below.
+
+Immediately after the verified MetaTrader offload, Crostini reported **57G capacity, 49G used, 7.6G available, 87% usage**. The offload increased guest available space by **6,377,676,800 bytes (5.94 GiB)**. See the transfer evidence and restore path below.
 
 No files were deleted during the inventory itself. The subsequent authorized offload removed the verified local Bases copy. The largest directory found was **23G of Podman VFS container storage**; its reclaimable portion remains unverified.
 
@@ -52,7 +54,7 @@ All paths beginning with `~` are relative to `/home/willmoss26`. These are the o
 
 System directories reported `/usr` at 9.9G, `/opt` at 1.2G, and `/var` at 464M. Within `/usr`, `lib` was 6.1G and `share` was 2.4G.
 
-## Largest individual files
+## Largest individual files at inventory time
 
 The root-filesystem scan selected regular files larger than 300 MiB. It found the following 11 files.
 
@@ -140,16 +142,53 @@ rsync -aH --protect-args -e 'ssh -o BatchMode=yes' \
 
 Keep the remote archive until restoration has been verified. Container storage, other datasets, and downloaded media were not changed by this offload.
 
+## Installer deletion and trading archive verification
+
+**Completed:** 2026-12-12 at 16:46 UTC, after explicit authorization.
+
+The following three local files were deleted. The extracted Vulkan SDK and installed ChatGPT application were retained.
+
+| Deleted installer/archive | File bytes |
+|---|---:|
+| `~/vulk/vulkansdk-linux-x86_64-1.4.313.0.tar` | 2,067,609,600 |
+| `~/chatgpt_amd64.deb` | 399,596,414 |
+| `~/.local/share/runner-cleanup-20261204-HmJEhsDD/runner-canary-preparation/Fedora-Cloud-Base-Generic-44-1.7.x86_64.qcow2.part` | 410,013,696 |
+| **Total installer file lengths** | **2,877,219,710 (2.68 GiB)** |
+
+The local `~/pyxl/trading.zip` was already offloaded at:
+
+```text
+root@192.168.2.3:/srv/pool/incoming/chromeos/Downloads/trading.zip
+```
+
+Both copies had a file length of **614,917,137 bytes** and the same SHA-256:
+
+```text
+457a0ee823fb18f8ed95ad2ca1cd3a618344582edd303cdde58c2b4e9a805371
+```
+
+The remote hash and local hash were checked again immediately before removing the local duplicate. No new archive transfer was needed. The remote archive was preserved.
+
+The four removed files total **3,492,136,847 bytes (3.25 GiB)** in file lengths. Guest filesystem measurements for this cleanup stage were:
+
+| Measurement | Before installer/archive cleanup | After |
+|---|---:|---:|
+| Used bytes | 52,482,248,704 | 48,983,646,208 |
+| Available bytes | 8,162,095,104 | 11,654,045,696 |
+| Usage | 87% | 81% |
+
+Available guest space increased by **3,491,950,592 bytes (3.25 GiB)** during this stage. These measurements do not establish ChromeOS host free-space recovery.
+
 ## Follow-up candidates
 
 1. **Podman storage, 23G:** inspect images, containers and storage references through Podman before cleanup. `podman system df` did not return during the audit and was stopped. No container/image/volume pruning was performed, and no reclaimable-space figure is available. Do not manually remove the VFS layer directory.
-2. **Vulkan TAR, 1.93 GiB:** verify that it is redundant with the extracted SDK and can be replaced if needed.
-3. **ChatGPT Debian installer, 381 MiB:** check whether this downloaded installer is still required.
-4. **Partial Fedora image, 391 MiB:** establish whether the interrupted download or test remains useful.
+2. **Vulkan TAR, 1.93 GiB:** deleted in the authorized follow-up; extracted SDK retained.
+3. **ChatGPT Debian installer, 381 MiB:** deleted in the authorized follow-up; installed application retained.
+4. **Partial Fedora image, 391 MiB:** deleted in the authorized follow-up.
 5. **Playwright, 1.4G:** inspect project requirements before removing browser revisions.
 6. **MetaTrader Bases, 6.0G at inventory time:** offload completed and verified as documented above. The remote archive preserves the history; the local directory is empty.
 
-The Vulkan TAR, Debian installer and partial Fedora image total approximately **2.68 GiB of file lengths**. They remain present; this is a candidate total, not verified physical space recovery. Other user datasets, financial records, phone/media backups and installed tools were not removed. Trading history was subsequently offloaded with verification as documented above.
+The Vulkan TAR, Debian installer and partial Fedora image total approximately **2.68 GiB of file lengths**. They were subsequently deleted in the authorized follow-up above; see its measured guest free-space change. Other user datasets, financial records, phone/media backups and installed tools were not removed. The verified local duplicate of `trading.zip` was removed after confirming the existing remote archive. Trading history was subsequently offloaded with verification as documented above.
 
 ## Reproducing the inventory
 
