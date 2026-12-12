@@ -2,17 +2,19 @@
 
 ## Scope and outcome
 
-This report records a read-only inventory of the Debian Crostini filesystem after the cache and clean-checkout cleanup described below. It supplements the [2026-11-29 disk audit](fizz-disk-space-audit-20261129.md).
+This report records a read-only inventory of the Debian Crostini filesystem after cache and clean-checkout cleanup, followed by an explicitly authorized MetaTrader Bases offload. It supplements the [2026-11-29 disk audit](fizz-disk-space-audit-20261129.md).
 
 The scan stayed on the Crostini root filesystem using `du -x` and `find -xdev`. ChromeOS shared files under `/mnt/chromeos`, including downloaded media, were excluded.
 
-At the end of the cleanup and during this inventory, `df -hT /` reported:
+Before the MetaTrader offload, at the end of cache/checkout cleanup and during the inventory, `df -hT /` reported:
 
 | Filesystem | Type | Capacity | Used | Available | Usage |
 |---|---|---:|---:|---:|---:|
 | /dev/vdc | btrfs | 57G | 55G | 1.8G | 97% |
 
-No files were deleted during the inventory itself. The largest directory found was **23G of Podman VFS container storage**. Its reclaimable portion was not established.
+After the verified MetaTrader offload, Crostini reports **57G capacity, 49G used, 7.6G available, 87% usage**. The offload increased guest available space by **6,377,676,800 bytes (5.94 GiB)**. See the transfer evidence and restore path below.
+
+No files were deleted during the inventory itself. The subsequent authorized offload removed the verified local Bases copy. The largest directory found was **23G of Podman VFS container storage**; its reclaimable portion remains unverified.
 
 ## Measurement limits
 
@@ -22,9 +24,9 @@ No files were deleted during the inventory itself. The largest directory found w
 - Sizes identify investigation targets; they do not establish how much physical space deleting a directory would recover.
 - Guest free space does not demonstrate corresponding ChromeOS host recovery or a successful VM disk shrink. Neither host recovery nor disk shrinking was measured in this audit.
 
-## Largest directories
+## Largest directories before the offload
 
-All paths beginning with `~` are relative to `/home/willmoss26`.
+All paths beginning with `~` are relative to `/home/willmoss26`. These are the original inventory readings. After the offload, `~/.wine` measures **1.3G** and its MetaTrader `Bases` directory is empty.
 
 | Directory | Observed size | Findings |
 |---|---:|---|
@@ -91,6 +93,53 @@ A subsequent authorized checkout cleanup removed seven clean GitHub checkouts, a
 
 Checkouts identified with local changes or local branch commits were retained, including `~/bridge`. Final free space was approximately 1.8G; intervening writes and filesystem accounting mean this is not a precise subtraction of the preceding estimates.
 
+## Verified MetaTrader Bases offload
+
+**Completed:** 2026-12-12 at 16:41 UTC. SSH ran as Crostini user `willmoss26`, using that user's existing public-key identity to log in to remote account `root@192.168.2.3`. No SSH key or authentication configuration was changed.
+
+| Item | Verified result |
+|---|---|
+| Local source | `~/.wine/drive_c/Program Files/Vantage International MT5/Bases` |
+| Remote copy | `root@192.168.2.3:/srv/pool/incoming/crostini/metatrader-vantage-bases-20261212/Bases/` |
+| Regular files | **1,305** |
+| Directories | **151**, including the Bases root |
+| Symlinks | 0 |
+| Total regular-file lengths | **6,368,245,368 bytes (5.93 GiB)** |
+| Transfer | `rsync -aH --protect-args --partial`; completed successfully |
+| Verification | `rsync -aHnc --delete --itemize-changes` dry run exited 0 with **no itemized differences** |
+| Remote count | Independently checked: **1,305 regular files** |
+| Local state | Verified source tree removed; empty `Bases` directory recreated |
+| Guest filesystem after cleanup | **57G capacity / 49G used / 7.6G available / 87% usage** |
+
+MetaTrader/Wine process checks found no running terminal or Wine server before transfer and again before local removal. The rsync verification used checksums to compare file contents, with archive metadata and hard-link handling enabled. The `-n` flag made this verification a dry run: `--delete` checked for destination extras without removing remote data. No differences were reported.
+
+Immediately before and after local removal, `df -B1 /` recorded:
+
+| Measurement | Before | After | Change |
+|---|---:|---:|---:|
+| Used bytes | 58,874,388,480 | 52,483,932,160 | -6,390,456,320 |
+| Available bytes | 1,782,669,312 | 8,160,346,112 | **+6,377,676,800** |
+| Usage | 98% | 87% | -11 percentage points |
+
+The free-space change is a guest measurement. The small difference between file lengths, used-space reduction and available-space increase reflects filesystem accounting and concurrent activity; no ChromeOS host-space recovery is claimed.
+
+A JSON receipt containing source, destination, counts, byte total, completion time, verification result and before/after `df` output is saved in both locations:
+
+- Local: `~/.wine/drive_c/Program Files/Vantage International MT5/Bases-offload-20261212.json`
+- Remote: `root@192.168.2.3:/srv/pool/incoming/crostini/metatrader-vantage-bases-20261212/Bases-offload-20261212.json`
+
+The remote copy is an offload, not a live-mounted replacement. MetaTrader can create fresh history in the empty local directory; archived history will require restoration for offline use or backtesting. No symlink or automatic remote mount was configured.
+
+To restore, stop MetaTrader/Wine, ensure sufficient local free space, and run as the Crostini user:
+
+```bash
+rsync -aH --protect-args -e 'ssh -o BatchMode=yes' \
+  root@192.168.2.3:/srv/pool/incoming/crostini/metatrader-vantage-bases-20261212/Bases/ \
+  "$HOME/.wine/drive_c/Program Files/Vantage International MT5/Bases/"
+```
+
+Keep the remote archive until restoration has been verified. Container storage, other datasets, and downloaded media were not changed by this offload.
+
 ## Follow-up candidates
 
 1. **Podman storage, 23G:** inspect images, containers and storage references through Podman before cleanup. `podman system df` did not return during the audit and was stopped. No container/image/volume pruning was performed, and no reclaimable-space figure is available. Do not manually remove the VFS layer directory.
@@ -98,9 +147,9 @@ Checkouts identified with local changes or local branch commits were retained, i
 3. **ChatGPT Debian installer, 381 MiB:** check whether this downloaded installer is still required.
 4. **Partial Fedora image, 391 MiB:** establish whether the interrupted download or test remains useful.
 5. **Playwright, 1.4G:** inspect project requirements before removing browser revisions.
-6. **MetaTrader Bases, 6.0G:** preserve required trading/backtest history. This is application data, not a general cache-cleaning target.
+6. **MetaTrader Bases, 6.0G at inventory time:** offload completed and verified as documented above. The remote archive preserves the history; the local directory is empty.
 
-The Vulkan TAR, Debian installer and partial Fedora image total approximately **2.68 GiB of file lengths**. They remain present; this is a candidate total, not verified physical space recovery. User datasets, financial records, phone/media backups, installed tools and trading history were not removed.
+The Vulkan TAR, Debian installer and partial Fedora image total approximately **2.68 GiB of file lengths**. They remain present; this is a candidate total, not verified physical space recovery. Other user datasets, financial records, phone/media backups and installed tools were not removed. Trading history was subsequently offloaded with verification as documented above.
 
 ## Reproducing the inventory
 
