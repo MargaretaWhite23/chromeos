@@ -1,6 +1,7 @@
 """Offline tests: no GitHub credentials or real ChromeOS host required."""
 import importlib.util
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -52,6 +53,16 @@ class AutomationTests(unittest.TestCase):
             self.assertEqual(path.stat().st_mode & 0o777, 0o644)
             monitor.atomic_json(path, {"a": 1})
             self.assertEqual(json.loads(path.read_text()), {"a": 1})
+
+    def test_atomic_result_mode_ignores_restrictive_umask(self):
+        previous_umask = os.umask(0o077)
+        try:
+            with tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "results" / "run-umask.json"
+                worker.atomic_result(path, sample())
+                self.assertEqual(path.stat().st_mode & 0o777, 0o644)
+        finally:
+            os.umask(previous_umask)
 
     def test_monitor_enqueue_and_verified_result(self):
         with tempfile.TemporaryDirectory() as folder:
