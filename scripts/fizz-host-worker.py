@@ -47,6 +47,7 @@ def atomic_result(path, data):
     try:
         # Never follow an attacker-controlled symlink in the shared directory.
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+        os.fchmod(fd, 0o644)
         with os.fdopen(fd, "w") as out:
             json.dump(data, out, sort_keys=True, indent=2)
             out.write("\n")
